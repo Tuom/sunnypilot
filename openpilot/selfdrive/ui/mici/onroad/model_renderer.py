@@ -11,7 +11,7 @@ from openpilot.selfdrive.ui.onroad.model_renderer import ModelRenderer as BaseMo
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.lib.polygon import Gradient, draw_polygon
 
-from openpilot.selfdrive.ui.sunnypilot.mici.onroad.model_renderer import LANE_LINE_COLORS_SP, ModelRendererSP
+from openpilot.selfdrive.ui.sunnypilot.mici.onroad.model_renderer import EPS_INACTIVE_PATH_GRADIENT, LANE_LINE_COLORS_SP, ModelRendererSP
 
 LEAD_BAR_LENGTH = 10.0  # px
 LEAD_BAR_WIDTH = 1.8  # m
@@ -103,6 +103,7 @@ class ModelRenderer(BaseModelRenderer, ModelRendererSP):
     self._torque_filter = FirstOrderFilter(0, 0.1, 1 / gui_app.target_fps)
     self._status = StatusFade(0.1)
     self._visible = 0.0
+    self._eps_inactive = 0.0
 
   def _draw_offset(self) -> np.ndarray:
     # car space transform maps to rect-origin space
@@ -116,6 +117,7 @@ class ModelRenderer(BaseModelRenderer, ModelRendererSP):
       self._camera_offset = ui_state.params.get("CameraOffset", return_default=True) if ui_state.active_bundle else 0.0
     self._counter += 1
 
+    self._eps_inactive = self.update_eps_inactive()
     self._torque_filter.update(-ui_state.sm['carOutput'].actuatorsOutput.torque)
 
     # Check if data is up-to-date
@@ -266,16 +268,22 @@ class ModelRenderer(BaseModelRenderer, ModelRendererSP):
 
     path_pts = self._path.projected_points + self._draw_offset()
 
+    if self._eps_inactive > 1e-2:
+      draw_polygon(self._rect, path_pts, gradient=_faded(EPS_INACTIVE_PATH_GRADIENT, self._visible * self._eps_inactive))
+    visible = self._visible * (1 - self._eps_inactive)
+    if visible < 1e-2:
+      return
+
     if ui_state.rainbow_path:
-      draw_polygon(self._rect, path_pts, gradient=_faded(self.rainbow_path.get_gradient(), self._visible))
+      draw_polygon(self._rect, path_pts, gradient=_faded(self.rainbow_path.get_gradient(), visible))
       return
 
     if not ui_state.has_longitudinal_control:
-      draw_polygon(self._rect, path_pts, gradient=_faded(STOCK_PATH_GRADIENT, self._visible))
+      draw_polygon(self._rect, path_pts, gradient=_faded(STOCK_PATH_GRADIENT, visible))
     elif len(self._path_gradient.colors) > 1:
-      draw_polygon(self._rect, path_pts, gradient=_faded(self._path_gradient, self._visible))
+      draw_polygon(self._rect, path_pts, gradient=_faded(self._path_gradient, visible))
     else:
-      draw_polygon(self._rect, path_pts, rl.Color(255, 255, 255, round(30 * self._visible)))
+      draw_polygon(self._rect, path_pts, rl.Color(255, 255, 255, round(30 * visible)))
 
   def _draw_lead_indicator(self):
     offset = self._draw_offset()
