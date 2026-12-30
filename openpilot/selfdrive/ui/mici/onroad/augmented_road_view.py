@@ -286,6 +286,8 @@ class AugmentedRoadView(CameraView):
     # Draw fake rounded border
     rl.draw_rectangle_rounded_lines_ex(self._content_rect, 0.2 * 1.02, 10, 50, rl.BLACK)
 
+    self._model_renderer.draw_eps_inactive_border(self._content_rect)
+
     # End clipping region
     rl.end_scissor_mode()
 
